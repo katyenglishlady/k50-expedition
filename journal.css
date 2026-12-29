@@ -1,0 +1,41 @@
+#bridge[hidden]{display:none}
+#bridge .soft{background:none;color:#c7dcff;border:0;font-size:15px;padding:13px;text-decoration:underline;text-underline-offset:4px}
+#bridge header button.soft{border:1px solid #8cb4ff66;padding:7px 10px;border-radius:20px;text-decoration:none;font-size:13px;white-space:nowrap}
+#logView{padding:clamp(12px,3vh,34px) 3% 28px}
+#logView #screen{margin-bottom:14px;width:min(100%,max(260px,calc(165vh - 410px)))}
+#external{display:block;width:fit-content;margin:15px auto 0;color:#a8b4db;font-size:13px}
+.terminal{background:#060923;border-radius:20px;text-align:left;padding:clamp(14px,4vw,38px);max-width:660px;margin:0 auto 22px;border:1px solid #83afff66;color:#abedff}
+.terminal pre{margin:0;min-height:13em;white-space:pre-wrap;font:600 clamp(12px,3.5vw,23px)/1.65 Consolas,monospace}
+.terminal pre:after{content:'▌';animation:blink .65s steps(2) infinite}
+.terminal progress{width:76%;height:16px;accent-color:#80e3ff;margin-right:4%}
+@keyframes blink{50%{opacity:0}}
+.row{display:flex;justify-content:center;gap:12px;align-items:center;flex-wrap:wrap}
+.message{animation:appear .35s ease-out}
+@keyframes appear{from{opacity:0;transform:translateY(14px)}}
+.message .orbit{margin:14px auto 32px;width:clamp(106px,20vh,166px)}
+.message .jay:after{box-shadow:clamp(14px,2.66vh,22px) 0 #1d1b3d}
+.message b,.count{color:#9adeff;font:600 14px Rubik,sans-serif;letter-spacing:1px}
+.message p{max-width:580px;margin:0 auto 26px;color:#d7d9ff;font-size:clamp(17px,2.4vw,22px);line-height:1.45}
+.alert b{color:#ffa7ab}.shards{color:#ffda71;font-size:32px;margin:0 0 22px}
+.sky{position:relative;height:clamp(290px,41vh,430px);margin:8px auto}
+.sky svg{position:absolute;inset:0;width:100%;height:100%;opacity:.64}
+.signal{position:absolute;transform:translate(-50%,-32px);display:flex;align-items:center;flex-direction:column;background:none;border:0;color:white;padding:0;width:20%;gap:4px}
+.signal span{color:#acc9ff;line-height:64px;font-size:54px;text-shadow:0 0 25px #779dff;transition:transform .2s}
+.signal:hover span,.signal:focus-visible span{transform:scale(1.2);color:#ffd972}
+.signal.pulse span{color:#ffda71;animation:shine 1.3s ease-in-out infinite alternate}
+@keyframes shine{to{text-shadow:0 0 24px #ffb11c;transform:scale(1.13)}}
+.signal.read span{color:#84ffe5;text-shadow:0 0 22px #31c9a4}
+.signal.read strong:after{content:' ✓';color:#84ffe5}
+.signal strong{font:800 clamp(14px,2vw,21px) Unbounded,sans-serif}
+.signal small{font-size:clamp(12px,1.6vw,15px);line-height:1.2;color:#c7d8ff;max-width:144px}
+@media(max-width:640px){
+.console header small{display:none}.console header{justify-content:space-between}
+.sky{height:clamp(320px,46vh,420px);width:90%}
+.signal{width:34%}.signal span{font-size:42px}.signal small{font-size:12px;max-width:92px;overflow-wrap:anywhere}
+.row{gap:2px;flex-direction:column-reverse}
+.terminal pre{font-size:clamp(11px,3.5vw,18px)}
+#bridge .launch{padding:14px 16px}
+}
+@media(prefers-reduced-motion:reduce){.signal.pulse span,.message,.terminal pre:after{animation:none}}
+.console .signal small:before{content:none}.sky svg{opacity:.38}.signal small{text-shadow:0 1px 3px #0d0b2e}
+

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кирилл-50: маршрут капитана</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="journal.css"></head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+
+  
+  <section id="bridge" aria-label="Бортовой компьютер">
+   <div class="console">
+    <header><strong>К·50</strong><span>БОРТОВОЙ КОМПЬЮТЕР</span><small>ДЖЕЙ НА СВЯЗИ</small></header>
+    <div id="welcome">
+      <div class="orbit"><div class="jay"></div></div>
+      <h1>Привет, капитан!</h1>
+      <button class="launch" id="openLog">Открой бортовой журнал <span>→</span></button>
+    </div>
+    <div id="logView" hidden>
+     <a id="external" href="orbit.mp4" target="_blank" rel="noopener">Смотреть весь ролик ↗</a>
+    </div>
+   </div>
+  </section>
+  <div id="map" hidden>
+    <div id="mapHead">
+      <h1>Кирилл-50: маршрут капитана</h1>
+      <p>Пять уровней, четыре осколка кода</p>
+    </div>
+    <div id="mapArea"></div>
+    <div id="mapFoot">
+      <div id="code" aria-label="Собранный код"></div>
+      <button id="finalBtn" hidden>Открыть финал</button>
+      <button id="replay">Бортовой журнал</button><button id="reset">Начать маршрут заново</button>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <button class="hbtn" id="back" aria-label="На карту">← Карта</button>
+    <span id="hudTitle"></span>
+    <button class="hbtn" id="help" hidden>Джей, помоги</button>
+    <span id="hudProg"></span>
+    <button class="hbtn" id="muteHud" aria-label="Звук">♪</button>
+  </div>
+  <button id="mute" aria-label="Звук">♪</button>
+
+  <div id="touch" hidden></div>
+  <div id="toast" role="status" aria-live="polite"><img id="toastImg" alt=""><span id="toastTxt"></span></div>
+  <div id="dlg" hidden><div class="card" id="card"></div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="game.js"></script>
+<script src="journal.js"></script></body>
+</html>
+
+
+
+
+
+
