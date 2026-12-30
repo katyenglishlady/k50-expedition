@@ -39,3 +39,14 @@
 @media(prefers-reduced-motion:reduce){.signal.pulse span,.message,.terminal pre:after{animation:none}}
 .console .signal small:before{content:none}.sky svg{opacity:.38}.signal small{text-shadow:0 1px 3px #0d0b2e}
 
+
+@media (prefers-reduced-motion:no-preference){
+ #logView .message.alert{position:relative;animation:mapBreak .78s steps(1) both}
+ #logView .message.alert::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,#79efff47 3px 4px);animation:mapNoise .78s steps(1) forwards}
+ @keyframes mapBreak{
+  0%,28%,62%,100%{transform:none;filter:none;clip-path:none}
+  9%,44%{transform:translateX(-6px);filter:drop-shadow(6px 0 #00ecff) drop-shadow(-4px 0 #fc326e);clip-path:polygon(0 0,100% 0,100% 33%,0 33%,0 37%,100% 37%,100% 100%,0 100%)}
+  18%,51%,72%{transform:translateX(4px) skewX(-2deg);filter:drop-shadow(-4px 0 #00ecff) drop-shadow(3px 0 #fc326e)}
+ }
+ @keyframes mapNoise{0%,43%{opacity:1}22%,58%{opacity:.3}100%{opacity:0}}
+}

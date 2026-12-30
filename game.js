@@ -121,8 +121,8 @@ function Flappy(api){
   const flap=()=>{vy=-46*u;Snd.sfx('flap');};
   L.key=(k,d)=>{if(d&&(k==='Space'||k==='ArrowUp'||k==='KeyW'))flap();};
   L.pdown=()=>flap();
-  L.prog=()=>`Колонны ${passed}/20   IPA ${ipa}`;
-  function crash(){Snd.sfx('hit');passed=Math.max(0,passed-3);api.fail();api.jay('Откатываемся на 3 колонны назад. Курс прежний!');reset();}
+  L.prog=()=>`Блоки ${passed}/15   IPA ${ipa}`;
+  function crash(){Snd.sfx('hit');passed=Math.max(0,passed-3);api.fail();api.jay('Откатываемся на 3 блока назад. Курс прежний!');reset();}
   L.update=dt=>{t+=dt;slow-=dt;inv-=dt;const k=slow>0?0.55:1;const sdt=dt*k;
     const gap=(L.easy?46:36)*u,cw=11*u,spacing=(L.easy?62:52)*u,sp=34*u,r=4.4*u,x=px();
     vy=Math.min(vy+150*u*sdt,90*u);y+=vy*sdt;
@@ -135,8 +135,7 @@ function Flappy(api){
     for(const c of cols){c.x-=sp*sdt;
       if(inv<=0&&x+r>c.x&&x-r<c.x+cw&&(y-r<c.gy-gap/2||y+r>c.gy+gap/2)){crash();return;}
       if(!c.p&&c.x+cw<x-r){c.p=true;passed++;
-        if(passed%5===0&&passed<20)api.toast(CFG.facts[(passed/5-1)%CFG.facts.length],3600,false);
-        if(passed>=20){api.finish();return;}}}
+        if(passed>=15){api.finish();return;}}}
     cols=cols.filter(c=>c.x>-cw*2);
     for(const it of items){it.x-=sp*sdt;if(!it.got&&Math.hypot(it.x-x,it.y-y)<r+3.5*u){it.got=true;Snd.sfx('pick');
       ipa++;if(it.type==='can'){slow=3;api.toast('Хмельное ускорение наоборот: 3 секунды всё медленнее.',2000,true);}}}
@@ -366,7 +365,14 @@ function Ninja(api){
     [[0.2,0.3,'rgba(155,123,255,.18)'],[0.8,0.6,'rgba(54,201,214,.14)'],[0.5,0.9,'rgba(255,77,141,.12)']].forEach(([x,y,c])=>{const rg=ctx.createRadialGradient(W*x,H*y,0,W*x,H*y,Math.max(W,H)*0.45);rg.addColorStop(0,c);rg.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=rg;ctx.fillRect(0,0,W,H);});
     drawStars(t*8);
     const pr=Math.min(W,H)*0.22;ctx.fillStyle='#3b2a8a';ctx.beginPath();ctx.arc(W*0.1,H*0.95,pr,0,7);ctx.fill();ctx.strokeStyle='rgba(124,200,255,.45)';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(W*0.1,H*0.95,pr*1.7,pr*0.35,-0.25,0,7);ctx.stroke();
-    if(boss&&(state==='boss'||state==='won')){const bw=Math.min(W*0.5,34*u),bh=bw*1.25;ctx.save();ctx.translate(boss.x,boss.y);ctx.rotate(Math.sin(boss.t*1.6)*0.05);
+    if(boss&&(state==='boss'||state==='won')){const bw=Math.min(W*0.5,34*u),bh=bw*1.25;
+      if(IMG[11].naturalWidth){
+        const d=Math.min(bw*.95,W*.38-bw/2-10),side=1;
+        const nx=boss.x+side*(bw/2+d/2+4),ny=boss.y+Math.sin(boss.t*3)*u;
+        ctx.save();ctx.beginPath();ctx.arc(nx,ny,d/2,0,Math.PI*2);ctx.clip();
+        ctx.drawImage(IMG[11],70,18,990,990,nx-d/2,ny-d/2,d,d);ctx.restore();
+      }
+      ctx.save();ctx.translate(boss.x,boss.y);ctx.rotate(Math.sin(boss.t*1.6)*0.05);
       rr(-bw/2,-bh/2,bw,bh,10);ctx.fillStyle='#f3efe2';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#ffc23d';ctx.stroke();
       ctx.fillStyle='#1b1650';ctx.font=`800 ${bw*0.075}px ${FONT_D}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('ГЕНЕРАЛЬНЫЙ',0,-bh*0.38);ctx.fillText('РЕГЛАМЕНТ',0,-bh*0.3);
       ctx.fillStyle='rgba(27,22,80,.25)';for(let i=0;i<7;i++)ctx.fillRect(-bw*0.38,-bh*0.18+i*bh*0.07,bw*(0.76-(i%3)*0.14),bh*0.022);
@@ -396,7 +402,7 @@ function Sail(api){
   y=(minY()+maxY())/2;
   L.key=()=>{};
   L.pdown=(x,yy)=>{ty=yy;};L.pmove=(x,yy,e)=>{if(e.buttons||e.pointerType!=='mouse')if(ty!==null)ty=yy;};L.pup=()=>{ty=null;};
-  L.prog=()=>`Капсулы ${passed}/${GOAL} · Поймано ${noteI}`;
+  L.prog=()=>`Капсулы времени ${passed}/${GOAL} · Поймано ${noteI}`;
   L.touch=[{label:'▲',k:'ArrowUp',side:'right',aria:'Выше'},{label:'▼',k:'ArrowDown',side:'right',aria:'Ниже'}];
   L.update=dt=>{t+=dt;slowT-=dt;boostT-=dt;if(over)return;
     const sp=Math.max(48,W/u*.38)*(slowT>0?.72:1)*(boostT>0?1.35:1);dist+=sp*dt;const pxs=sp*u;
@@ -404,10 +410,16 @@ function Sail(api){
     spT-=dt;if(spT<=0&&launched<GOAL){spT+=.95;const type=nextCapsule?'capsule':Math.random()<.5?'rock':'wind';if(nextCapsule)launched++;nextCapsule=!nextCapsule;objs.push({x:W+6*u,y:rand(minY(),maxY()),type,seed:Math.random()*100,rot:rand(0,6)});}
     const X=W*0.26;
     for(const o of objs){o.x-=pxs*dt*(o.type==='wind'?1.3:1);o.rot+=dt*0.6;if(!o.hit&&Math.abs(o.x-X)<7*u&&Math.abs(o.y-y)<4.5*u){o.hit=true;
-      if(o.type==='rock'){slowT=1.5;boostT=0;Snd.sfx('hit');}else if(o.type==='wind'){boostT=2.5;Snd.sfx('flap');}else{Snd.sfx('pick');api.toast(CFG.notes[noteI++%CFG.notes.length],1650,false);}}if(o.type==='capsule'&&!o.counted&&(o.hit||o.x<X-7*u)){o.counted=true;passed++;}}
+      if(o.type==='rock'){slowT=1.5;boostT=0;Snd.sfx('hit');}else if(o.type==='wind'){boostT=2.5;Snd.sfx('flap');}else{Snd.sfx('pick');
+        const [era,fact]=CFG.notes[noteI++];
+        ty=null;
+        for(const k in keys) keys[k]=false;
+        dialog({title:'А помнишь?',text:[era,fact],ctl:'Капсула времени · '+(passed+1)+' из '+GOAL,
+          buttons:[{label:passed+1===GOAL?'Завершить плавание':'Продолжить',primary:true}]});
+      }}if(o.type==='capsule'&&!o.counted&&(o.hit||o.x<X-7*u)){o.counted=true;passed++;}}
     objs=objs.filter(o=>o.x>-10*u&&!(o.hit&&o.type!=='rock'));
     if(Math.random()<dt*24)wake.push({x:X-6*u,y:y+rand(0,2)*u,l:1});wake.forEach(w=>{w.x-=pxs*dt*1.2;w.l-=dt;});wake=wake.filter(w=>w.l>0);
-    if(passed>=GOAL){over=true;Snd.sfx('win');setTimeout(()=>api.finish(),800);}};
+    if(passed>=GOAL&&$('#dlg').hidden){over=true;Snd.sfx('win');setTimeout(()=>api.finish(),800);}};
   function rock(o){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);const r=3.4*u;ctx.fillStyle='#6b5f8a';ctx.beginPath();for(let i=0;i<9;i++){const a=i/9*Math.PI*2,q=r*(0.75+hash(o.seed+i)*0.35);ctx.lineTo(Math.cos(a)*q,Math.sin(a)*q);}ctx.closePath();ctx.fill();
     ctx.fillStyle='#4a4068';[[-0.3,-0.2,0.28],[0.3,0.25,0.22],[0.1,-0.45,0.15]].forEach(([a,b,c])=>{ctx.beginPath();ctx.arc(a*r,b*r,c*r,0,7);ctx.fill();});ctx.restore();}
   L.draw=()=>{const hz=H*0.46;
@@ -450,7 +462,7 @@ function Arka(api){
   function launch(){if(ball.stuck&&!over){ball.stuck=false;const a=-Math.PI/2+rand(-0.4,0.4),s=(L.easy?50:60)*u;ball.vx=Math.cos(a)*s;ball.vy=Math.sin(a)*s;}}
   L.key=(k,d)=>{if(d&&(k==='Space'||k==='ArrowUp'))launch();};
   L.pdown=x=>{px=x;launch();};L.pmove=(x,y,e)=>{if(e.pointerType==='mouse'||e.buttons)px=x;};
-  L.prog=()=>`Кирпичи ${bricks.length-left}/${bricks.length}`;
+  L.prog=()=>`Блоки ${bricks.length-left}/${bricks.length}`;
   L.touch=null;
   function fw(x,y){const c=pick(['#ffc23d','#7cc8ff','#ff4d8d','#4cd39b','#fff']);for(let i=0;i<40;i++){const a=rand(0,7),s=rand(10,45)*u;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:rand(0.8,1.4),c});}}
   L.update=dt=>{t+=dt;if(keys.ArrowLeft||keys.KeyA)px-=70*u*dt;if(keys.ArrowRight||keys.KeyD)px+=70*u*dt;px=clamp(px,pw()/2,W-pw()/2);
@@ -512,7 +524,7 @@ function Credits(){const L={title:'Титры',t:0};L.prog=()=>'';L.update=dt=>{
    ============================================================ */
 const LEVELS=[
   {id:'flappy',mark:'1',shard:0,title:'Взлёт',make:Flappy,
-    text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Пролети 20 колонн и собирай банки IPA. Золотая банка замедляет время на 3 секунды. Врезался — откат на 3 колонны, не на старт.'],
+    text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Пролети через 15 проёмов между блоками и собирай банки IPA. Золотая банка замедляет время на 3 секунды. Врезался — откат на 3 блока, не на старт.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
     text:()=>['Кирилл за рулём! Подбирай коллег, и они поедут за тобой.','Объезжай «Выгорание», «Хантера из конкурента» и «Ещё одну оргструктуру». Цель: экипаж из 15 человек.'],
@@ -521,10 +533,10 @@ const LEVELS=[
     text:()=>['Космос завален задачами: регламенты, встречи, согласования и поломки нейронок летят со всех сторон.','Режь их апрувами: каждый удар ставит штамп «Апрув». Не трогай «Деплой в пятницу». Цель: 40 апрувов и финальный «Генеральный Регламент». Три пропущенные задачи — минус 5 апрувов, не старт сначала.'],
     ctl:isTouch?'Проводи пальцем по задачам':'Зажми кнопку мыши и проводи по задачам'},
   {id:'sail',mark:'4',bonus:true,title:'Звёздный парус',make:Sail,
-    text:()=>['На пути 10 капсул с посланиями. Лови их, подхватывай солнечный ветер и обходи астероиды. Пропускать капсулы можно.'],
+    text:()=>['На пути 10 капсул времени. Лови их, подхватывай солнечный ветер и обходи астероиды. Пропускать капсулы можно.'],
     ctl:isTouch?'Веди пальцем или жми ▲ ▼':'Стрелки вверх и вниз или мышь с зажатой кнопкой'},
   {id:'arka',mark:'5',shard:3,title:'Новая орбита',make:Arka,
-    text:()=>['Космическая аркада в стиле «Арканоида».','Отбивай звезду платформой и разбей все кирпичи.'],
+    text:()=>['Космическая аркада в стиле «Арканоида».','Отбивай звезду платформой и разбей все блоки.'],
     ctl:isTouch?'Веди пальцем — платформа, тап — запуск':'Мышь или стрелки — платформа, клик или пробел — запуск'}
 ];
 const POS=[[10,68],[30,34],[50,65],[70,32],[90,63]];
