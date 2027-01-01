@@ -114,31 +114,30 @@ function buildTouch(defs){const t=$('#touch');t.textContent='';if(!isTouch||!def
 function Flappy(api){
   const L={easy:false,title:'Взлёт'};
   const LABELS=['Сдать до пятницы','Срочно!!!','Прод упал','Квартальный план'];
-  let y,vy,cols,items,dist,nextAt,passed=0,ipa=0,slow=0,inv=0,t=0,spawned=0;
+  let y,vy,cols,items,dist,nextAt,ipa=0,slow=0,inv=0,t=0,spawned=0;
   const px=()=>Math.max(W*0.24,18*u);
   function reset(){y=H*0.45;vy=0;cols=[];items=[];nextAt=(dist||0)+W*0.55;inv=1.3;}
   dist=0;reset();
   const flap=()=>{vy=-46*u;Snd.sfx('flap');};
   L.key=(k,d)=>{if(d&&(k==='Space'||k==='ArrowUp'||k==='KeyW'))flap();};
   L.pdown=()=>flap();
-  L.prog=()=>`Блоки ${passed}/15   IPA ${ipa}`;
-  function crash(){Snd.sfx('hit');passed=Math.max(0,passed-3);api.fail();api.jay('Откатываемся на 3 блока назад. Курс прежний!');reset();}
+  L.prog=()=>`IPA ${ipa}/15`;
+  function crash(){Snd.sfx('hit');api.fail();api.jay('Задели блок! Собранные банки IPA остаются у тебя.');reset();}
   L.update=dt=>{t+=dt;slow-=dt;inv-=dt;const k=slow>0?0.55:1;const sdt=dt*k;
     const gap=(L.easy?46:36)*u,cw=11*u,spacing=(L.easy?62:52)*u,sp=34*u,r=4.4*u,x=px();
     vy=Math.min(vy+150*u*sdt,90*u);y+=vy*sdt;
     if(y<TOP+r){y=TOP+r;vy=0;} if(y>H-6*u){y=H-6*u;vy=0;}
     dist+=sp*sdt;
     if(dist>=nextAt){nextAt+=spacing;spawned++;const gy=rand(TOP+gap/2+6*u,H-gap/2-12*u);
-      cols.push({x:W+cw,gy,label:LABELS[spawned%LABELS.length],p:false});
-      if(Math.random()<0.85)items.push({x:W+cw+cw/2,y:gy,type:'ipa'});
+      cols.push({x:W+cw,gy,label:LABELS[spawned%LABELS.length]});
+      items.push({x:W+cw+cw/2,y:gy,type:'ipa'});
       if(spawned%6===3)items.push({x:W+cw+spacing/2+cw/2,y:rand(TOP+14*u,H-20*u),type:'can'});}
     for(const c of cols){c.x-=sp*sdt;
       if(inv<=0&&x+r>c.x&&x-r<c.x+cw&&(y-r<c.gy-gap/2||y+r>c.gy+gap/2)){crash();return;}
-      if(!c.p&&c.x+cw<x-r){c.p=true;passed++;
-        if(passed>=15){api.finish();return;}}}
+    }
     cols=cols.filter(c=>c.x>-cw*2);
-    for(const it of items){it.x-=sp*sdt;if(!it.got&&Math.hypot(it.x-x,it.y-y)<r+3.5*u){it.got=true;Snd.sfx('pick');
-      ipa++;if(it.type==='can'){slow=3;api.toast('Хмельное ускорение наоборот: 3 секунды всё медленнее.',2000,true);}}}
+    for(const it of items){it.x-=sp*sdt;if(!L.finished&&!it.got&&Math.hypot(it.x-x,it.y-y)<r+3.5*u){it.got=true;Snd.sfx('pick');
+      if(++ipa===15){api.finish();break;}if(it.type==='can'){slow=3;api.toast('Хмельное ускорение наоборот: 3 секунды всё медленнее.',2000,true);}}}
     items=items.filter(i=>i.x>-10*u&&!i.got);
   };
   function skyline(off,base,hmax,col,seed,win){const step=9*u;const i0=Math.floor(off/step)-1;
@@ -218,20 +217,20 @@ function levelCover(id){
 const carPath=new Path2D('M133 746 L149 711 Q123 698 148 644 L168 634 L193 590 Q220 356 434 317 Q414 145 540 145 Q680 139 650 316 Q717 327 734 386 L791 566 Q875 592 911 640 L928 733 Q949 793 883 797 Q845 864 773 835 Q698 926 602 819 L472 818 Q406 859 350 814 Q283 927 182 801 Q121 797 133 746Z');
 // Rasterize once at display resolution, then move only by whole device pixels.
 const carFrames=new Map();
-function crewCar(x,y,cell,facing,red){
+function crewCar(x,y,cell,red){
  if(!IMG[12].naturalWidth)return;
- const size=Math.round(cell*1.65*dpr),key=facing+':'+red;
+ const size=Math.round(cell*1.65*dpr),key=red;
  let sprite=carFrames.get(key);
  if(!sprite||sprite.width!==size+4){
    sprite=document.createElement('canvas');sprite.width=sprite.height=size+4;
    const g=sprite.getContext('2d'),k=size/806;
    g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
-   g.translate(sprite.width/2,sprite.height/2);g.scale(facing*k,k);g.translate(-530,-511);
+   g.translate(sprite.width/2,sprite.height/2);g.scale(k,k);g.translate(-530,-511);
    g.clip(carPath);g.drawImage(IMG[12],0,0);
    if(red){g.fillStyle='rgba(255,24,44,.58)';g.fillRect(0,0,1024,1024)}
    carFrames.set(key,sprite);
  }
- ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
  ctx.drawImage(sprite,Math.round(x*dpr-sprite.width/2),Math.round(y*dpr-sprite.height/2));ctx.restore();
 }
 const crewFaces=new Map(CFG.crew.map(c=>{const im=new Image();im.src=c.photo;return [c,im]}));
@@ -247,8 +246,24 @@ function Snake(api){
   const L={easy:false,title:'Сбор экипажа'};
   const OBS=['Выгорание','Хантер из конкурента','Лимиты закончились.'];
   let gw=20,gh=14,cell=30,ox=0,oy=0,body,dir=[1,0],queue=[],acc=0,item,obs=[],obsT=0,got=0,inv=0,flash=0,t=0,sw=null;
-  let facing=1,previous=[],notice='',hold=0;
-  const interval=()=> (L.easy ? .2 : .15)-Math.min(got,15)*.002;
+  let previous=[],notice='',hold=0;
+  const interval=()=> (L.easy ? .22 : .19)-Math.min(got,15)*.0015;
+  const passengers=new Map();
+  function passenger(person,x,y){
+    const size=Math.round(cell*.94*dpr),im=crewFaces.get(person);
+    if(!im.naturalWidth)return crewFace(person,x,y,cell*.47,'#a1dfff');
+    let tile=passengers.get(person);
+    if(!tile||tile.width!==size+6){
+      tile=document.createElement('canvas');tile.width=tile.height=size+6;
+      const g=tile.getContext('2d'),mid=tile.width/2;
+      g.imageSmoothingQuality='high';g.beginPath();g.arc(mid,mid,size/2,0,Math.PI*2);
+      g.save();g.clip();g.drawImage(im,3,3,size,size);g.restore();
+      g.lineWidth=Math.max(1.5*dpr,size*.0475);g.strokeStyle='#a1dfff';g.stroke();
+      passengers.set(person,tile);
+    }
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(tile,Math.round(x*dpr-tile.width/2),Math.round(y*dpr-tile.height/2));ctx.restore();
+  }
   const calcCell=()=>Math.max(10,Math.floor(Math.min((W-32)/11,(H-TOP-(isTouch?160:24)-16)/11)));
   function layout(){const bot=isTouch?160:24;cell=calcCell();
     gw=Math.min(28,Math.floor((W-32)/cell));gh=Math.min(22,Math.floor((H-TOP-bot-10)/cell));ox=Math.floor((W-gw*cell)/2);oy=TOP+5+Math.floor((H-TOP-bot-10-gh*cell)/2);}
@@ -288,7 +303,7 @@ function Snake(api){
           if(got===15){api.finish();return;}place();inv=Math.max(inv,.6);
         }}]});return;}
       if(hold>0)return;}
-      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();if(dir[0])facing=dir[0];
+      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();
       const h=body[0];const nx=(h.x+dir[0]+gw)%gw,ny=(h.y+dir[1]+gh)%gh;
       for(let i=body.length-1;i>0;i--){body[i].x=body[i-1].x;body[i].y=body[i-1].y;}
       h.x=nx;h.y=ny;
@@ -318,8 +333,8 @@ function Snake(api){
       const dx=b.x-a.x,dy=b.y-a.y,wx=Math.abs(dx)>1?Math.sign(dx)*gw:0,wy=Math.abs(dy)>1?Math.sign(dy)*gh:0;
       const x=ox+(a.x+.5+(dx-wx)*f)*cell,y=oy+(a.y+.5+(dy-wy)*f)*cell;
       function at(x,y){
-        if(i)crewFace(CFG.crew[i-1],Math.round(x*dpr)/dpr,Math.round(y*dpr)/dpr,cell*.47,'#a1dfff');
-        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,facing,flash>0);ctx.restore()}
+        if(i)passenger(CFG.crew[i-1],x,y);
+        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,flash>0);ctx.restore()}
       }
       at(x,y);if(wx||wy)at(x+wx*cell,y+wy*cell)
     }
@@ -569,7 +584,7 @@ function Credits(){const L={title:'Титры',t:0};L.prog=()=>'';L.update=dt=>{
    ============================================================ */
 const LEVELS=[
   {id:'flappy',mark:'1',shard:0,title:'Взлёт',make:Flappy,
-    text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Пролети через 15 проёмов между блоками и собирай банки IPA. Золотая банка замедляет время на 3 секунды. Врезался — откат на 3 блока, не на старт.'],
+    text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Собери 15 банок IPA. Золотая тоже идёт в зачёт и замедляет время на 3 секунды. При столкновении банки сохраняются.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
     text:()=>['Кирилл за рулём! Подбирай коллег, и они поедут за тобой.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» Цель: экипаж из 15 человек.'],
