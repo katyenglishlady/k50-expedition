@@ -256,17 +256,36 @@ function Snake(api){
   L.prog=()=> 'Экипаж '+picked.length+'/'+N;
   L.touch=[{label:'◀',k:'ArrowLeft',aria:'Влево'},{label:'▶',k:'ArrowRight',aria:'Вправо'},{label:'▲',k:'ArrowUp',side:'right',aria:'Вверх'},{label:'▼',k:'ArrowDown',side:'right',aria:'Вниз'}];
   L.setEasy=()=>{obs=[]};
+  // Distances are measured along the actual route, independently of frame rate.
+  const trail=[];
+  let distance=0;
+  function follow(){
+    let k=trail.length-1;
+    return picked.map((id,i)=>{
+      const target=distance-1.42-i*1.14;
+      while(k>0&&trail[k].d>target)k--;
+      const a=trail[k],b=trail[k+1]||a;
+      const f=clamp((target-a.d)/(b.d-a.d||1),0,1);
+      return {id,x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f};
+    });
+  }
   function placeObs(){
+    const old=obs;
     obs=[];obsT=9;if(L.easy)return;
     const free=[];
-    const rows=[...new Set(spots.map(p=>p.y))];
-    for(const j of rows.slice(1).map((v,k)=>(v+rows[k])/2))for(let i=0;i<=gw-3;i++){
-      if(Math.hypot(i+1-x,j-y)<2.35||spots.some(p=>p.y===j&&p.x>=i&&p.x<i+3))continue;
+    const tail=follow();
+    for(let j=.5;j<gh-1;j+=.5)for(let i=0;i<=gw-3;i++){
+      if(Math.hypot(i+1-x,j-y)<2.5||spots.some(p=>Math.abs(p.y-j)<1.15&&Math.abs(p.x-i-1)<2.15))continue;
+      if(old.some(o=>o.x===i&&o.y===j))continue;
       free.push({x:i,y:j});
     }
     for(const label of OBS){
-      const pool=free.filter(p=>!obs.some(o=>Math.abs(p.y-o.y)<2&&Math.abs(p.x-o.x)<5));
-      if(pool.length)obs.push({...pool[Math.floor(Math.random()*pool.length)],label});
+      const pool=free.filter(p=>!obs.some(o=>Math.abs(p.y-o.y)<1.3&&Math.abs(p.x-o.x)<3.3));
+      const clear=pool.filter(p=>!tail.some(q=>Math.abs(q.y-p.y)<1.1&&Math.abs(q.x-p.x-1)<2.1));
+      const choices=clear.length?clear:pool;
+      const fresh=choices.filter(p=>old.every(o=>Math.hypot(o.x-p.x,o.y-p.y)>=2));
+      const list=fresh.length?fresh:choices;
+      if(list.length)obs.push({...list[Math.floor(Math.random()*list.length)],label});
     }
   }
   function layout(){
@@ -278,6 +297,11 @@ function Snake(api){
     gh=Math.max(8,Math.floor(avail/cell));
     ox=Math.floor((W-gw*cell)/2);oy=TOP+10+Math.floor((avail-gh*cell)/2);
     x=portrait?(gw-1)*.25:(gw-1)/2;y=portrait?(gh-1)*.38:(gh-1)*.30;
+    if(trail.length){
+      const last=trail[trail.length-1];
+      for(const p of trail){p.x*= (gw-1)/last.w;p.y*= (gh-1)/last.h}
+      x=last.x;y=last.y;last.w=gw-1;last.h=gh-1;
+    }else trail.push({x,y,d:0,w:gw-1,h:gh-1});
     spots.length=0;
     for(let i=0;i<N;i++){
       const cols=portrait?3:5,col=i%cols,row=Math.floor(i/cols);
@@ -293,8 +317,8 @@ function Snake(api){
     flash-=dt;
     const dx=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA));
     const dy=Number(!!(keys.ArrowDown||keys.KeyS))-Number(!!(keys.ArrowUp||keys.KeyW));
-    const len=Math.hypot(dx,dy);if(!len||!dt)return;
     if(!L.easy&&(obsT-=dt)<=0)placeObs();
+    const len=Math.hypot(dx,dy);if(!len||!dt)return;
     const step=dt*(L.easy?2.9:3.6)/len;
     const nx=clamp(x+dx*step,0,gw-1),ny=clamp(y+dy*step,0,gh-1);
     const block=obsT>.25&&obsT<8.75&&obs.find(o=>Math.abs(ny-o.y)<.82&&Math.abs(nx-o.x-1)<1.86);
@@ -304,7 +328,11 @@ function Snake(api){
       notice='На пути блок «'+block.label+'»'+(lost===2?' · Отстали двое':lost?' · Отстал один коллега':'');
       placeObs();return;
     }
-    x=nx;y=ny;
+    const delta=Math.hypot(nx-x,ny-y);
+    if(!delta)return;
+    x=nx;y=ny;distance+=delta;
+    trail.push({x,y,d:distance,w:gw-1,h:gh-1});
+    while(trail.length>2&&trail[1].d<distance-20)trail.shift();
     const i=spots.findIndex((p,k)=>!picked.includes(k)&&Math.hypot(x-p.x,y-p.y)<.88);
     if(i<0)return;
     stop();picked.push(i);Snd.sfx('pick');hideToast();
@@ -333,6 +361,11 @@ function Snake(api){
       if(picked.includes(i))return;
       crewFace(CFG.crew[i],ox+(p.x+.5)*cell,oy+(p.y+.5)*cell,cell*.62,'#ffcf59');
     });
+    const tail=follow();
+    for(let i=tail.length-1;i>=0;i--){
+      const p=tail[i];
+      crewFace(CFG.crew[p.id],Math.round((ox+(p.x+.5)*cell)*dpr)/dpr,Math.round((oy+(p.y+.5)*cell)*dpr)/dpr,cell*.47,'#a1dfff');
+    }
     const spacing=Math.min(37,(W-24)/N),r=spacing*.42;
     for(let i=0;i<N;i++){
       const px=W/2+(i-(N-1)/2)*spacing,py=oy+gh*cell+29;
@@ -587,7 +620,7 @@ const LEVELS=[
     text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Собери 15 банок IPA. Золотая тоже идёт в зачёт и замедляет время на 3 секунды. При столкновении банки сохраняются.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
-    text:()=>['Собери 15 коллег в любом порядке. Удерживай стрелку, чтобы ехать. Отпусти, чтобы остановиться.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» При столкновении могут отстать до двух коллег.'],
+    text:()=>['Собери 15 коллег в любом порядке. Они поедут змейкой за машинкой. Удерживай стрелку, чтобы ехать. Отпусти, чтобы остановиться.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» При столкновении могут отстать до двух коллег.'],
     ctl:isTouch?'Стрелки внизу экрана':'Стрелки или WASD'},
   {id:'ninja',mark:'3',shard:2,title:'Мастер апрувов',make:Ninja,
     text:()=>['Космос завален задачами: регламенты, встречи, согласования и поломки нейронок летят со всех сторон.','Режь их апрувами: каждый удар ставит штамп «Апрув». Не трогай «Деплой в пятницу». Цель: 40 апрувов и финальный «Генеральный Регламент». Три пропущенные задачи — минус 5 апрувов, не старт сначала.'],
