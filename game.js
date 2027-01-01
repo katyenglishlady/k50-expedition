@@ -216,11 +216,23 @@ function levelCover(id){
  return el;
 }
 const carPath=new Path2D('M133 746 L149 711 Q123 698 148 644 L168 634 L193 590 Q220 356 434 317 Q414 145 540 145 Q680 139 650 316 Q717 327 734 386 L791 566 Q875 592 911 640 L928 733 Q949 793 883 797 Q845 864 773 835 Q698 926 602 819 L472 818 Q406 859 350 814 Q283 927 182 801 Q121 797 133 746Z');
-function crewCar(x,y,cell,dir,red){
+// Rasterize once at display resolution, then move only by whole device pixels.
+const carFrames=new Map();
+function crewCar(x,y,cell,facing,red){
  if(!IMG[12].naturalWidth)return;
- ctx.save();ctx.translate(x,y);ctx.rotate(dir[1]*.24);
- const scale=cell*1.65/806;ctx.scale(dir[0]<0?-scale:scale,scale);ctx.translate(-530,-511);
- ctx.clip(carPath);ctx.drawImage(IMG[12],0,0);if(red){ctx.fillStyle="rgba(255,24,44,.58)";ctx.fillRect(0,0,1024,1024)}ctx.restore();
+ const size=Math.round(cell*1.65*dpr),key=facing+':'+red;
+ let sprite=carFrames.get(key);
+ if(!sprite||sprite.width!==size+4){
+   sprite=document.createElement('canvas');sprite.width=sprite.height=size+4;
+   const g=sprite.getContext('2d'),k=size/806;
+   g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+   g.translate(sprite.width/2,sprite.height/2);g.scale(facing*k,k);g.translate(-530,-511);
+   g.clip(carPath);g.drawImage(IMG[12],0,0);
+   if(red){g.fillStyle='rgba(255,24,44,.58)';g.fillRect(0,0,1024,1024)}
+   carFrames.set(key,sprite);
+ }
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);
+ ctx.drawImage(sprite,Math.round(x*dpr-sprite.width/2),Math.round(y*dpr-sprite.height/2));ctx.restore();
 }
 const crewFaces=new Map(CFG.crew.map(c=>{const im=new Image();im.src=c.photo;return [c,im]}));
 function crewFace(person,x,y,r,color){
@@ -235,7 +247,7 @@ function Snake(api){
   const L={easy:false,title:'Сбор экипажа'};
   const OBS=['Выгорание','Хантер из конкурента','Лимиты закончились.'];
   let gw=20,gh=14,cell=30,ox=0,oy=0,body,dir=[1,0],queue=[],acc=0,item,obs=[],obsT=0,got=0,inv=0,flash=0,t=0,sw=null;
-  let previous=[],notice='',hold=0;
+  let facing=1,previous=[],notice='',hold=0;
   const interval=()=> (L.easy ? .2 : .15)-Math.min(got,15)*.002;
   const calcCell=()=>Math.max(10,Math.floor(Math.min((W-32)/11,(H-TOP-(isTouch?160:24)-16)/11)));
   function layout(){const bot=isTouch?160:24;cell=calcCell();
@@ -276,7 +288,7 @@ function Snake(api){
           if(got===15){api.finish();return;}place();inv=Math.max(inv,.6);
         }}]});return;}
       if(hold>0)return;}
-      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();
+      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();if(dir[0])facing=dir[0];
       const h=body[0];const nx=(h.x+dir[0]+gw)%gw,ny=(h.y+dir[1]+gh)%gh;
       for(let i=body.length-1;i>0;i--){body[i].x=body[i-1].x;body[i].y=body[i-1].y;}
       h.x=nx;h.y=ny;
@@ -306,8 +318,8 @@ function Snake(api){
       const dx=b.x-a.x,dy=b.y-a.y,wx=Math.abs(dx)>1?Math.sign(dx)*gw:0,wy=Math.abs(dy)>1?Math.sign(dy)*gh:0;
       const x=ox+(a.x+.5+(dx-wx)*f)*cell,y=oy+(a.y+.5+(dy-wy)*f)*cell;
       function at(x,y){
-        if(i)crewFace(CFG.crew[i-1],x,y,cell*.47,'#a1dfff');
-        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,dir,flash>0);ctx.restore()}
+        if(i)crewFace(CFG.crew[i-1],Math.round(x*dpr)/dpr,Math.round(y*dpr)/dpr,cell*.47,'#a1dfff');
+        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,facing,flash>0);ctx.restore()}
       }
       at(x,y);if(wx||wy)at(x+wx*cell,y+wy*cell)
     }
