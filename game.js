@@ -249,6 +249,15 @@ function Snake(api){
   const OBS=['Выгорание','Хантер из конкурента','Лимиты закончились.'];
 
   const picked=[],spots=[],N=CFG.crew.length;
+  let target=null,reading=false;
+  function nextPerson(){
+    target=null;
+    if(reading||picked.length>=N)return;
+    const tail=follow(),free=spots.filter(p=>Math.hypot(p.x-x,p.y-y)>2.5);
+    const clear=free.filter(p=>tail.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>1.2));
+    const pool=clear.length?clear:free;
+    target=pool[Math.floor(Math.random()*pool.length)];
+  }
   let gw,gh,cell,ox,oy,x,y,obs=[],obsT=9,hold=0,flash=0,notice='',viewport='';
   const directions=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'];
   function stop(){for(const k of directions)keys[k]=false}
@@ -308,7 +317,7 @@ function Snake(api){
       const px=Math.round((gw-1)*col/(cols-1)),py=Math.round((gh-1)*row/(15/cols-1));
       spots.push({x:px,y:py});
     }
-    placeObs();
+    placeObs();nextPerson();
   }
   layout();obsT=8;
   L.update=dt=>{
@@ -326,19 +335,19 @@ function Snake(api){
       const lost=Math.min(2,picked.length);picked.splice(picked.length-lost,lost);
       stop();hold=1.35;flash=.55;Snd.sfx('hit');api.fail();
       notice='На пути блок «'+block.label+'»'+(lost===2?' · Отстали двое':lost?' · Отстал один коллега':'');
-      placeObs();return;
+      placeObs();if(lost)nextPerson();return;
     }
     const delta=Math.hypot(nx-x,ny-y);
     if(!delta)return;
     x=nx;y=ny;distance+=delta;
     trail.push({x,y,d:distance,w:gw-1,h:gh-1});
     while(trail.length>2&&trail[1].d<distance-20)trail.shift();
-    const i=spots.findIndex((p,k)=>!picked.includes(k)&&Math.hypot(x-p.x,y-p.y)<.88);
-    if(i<0)return;
+    if(!target||Math.hypot(x-target.x,y-target.y)>=.88)return;
+    const i=picked.length;reading=true;target=null;
     stop();picked.push(i);Snd.sfx('pick');hideToast();
     const c=CFG.crew[i],done=picked.length===N;
     dialog({img:c.photo,imgClass:'crewPhoto',title:c.n,text:[c.s],ctl:L.prog(),
-      buttons:[{label:done?'Завершить сбор':'Едем дальше',primary:true,on:()=>{stop();if(done)api.finish()}}]});
+      buttons:[{label:done?'Завершить сбор':'Едем дальше',primary:true,on:()=>{stop();reading=false;if(done)api.finish();else nextPerson()}}]});
   };
   L.draw=()=>{
     if(viewport!==W+'x'+H)layout();
@@ -357,10 +366,7 @@ function Snake(api){
       lines.forEach((line,j)=>ctx.fillText(line,ox+(o.x+1.5)*cell,oy+(o.y+.5)*cell+(j-(lines.length-1)/2)*fs*1.1,cell*3-10));}
     ctx.restore();
 
-    spots.forEach((p,i)=>{
-      if(picked.includes(i))return;
-      crewFace(CFG.crew[i],ox+(p.x+.5)*cell,oy+(p.y+.5)*cell,cell*.62,'#ffcf59');
-    });
+    if(target)crewFace(CFG.crew[picked.length],ox+(target.x+.5)*cell,oy+(target.y+.5)*cell,cell*.62,'#ffcf59');
     const tail=follow();
     for(let i=tail.length-1;i>=0;i--){
       const p=tail[i];
@@ -620,7 +626,7 @@ const LEVELS=[
     text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Собери 15 банок IPA. Золотая тоже идёт в зачёт и замедляет время на 3 секунды. При столкновении банки сохраняются.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
-    text:()=>['Собери 15 коллег в любом порядке. Они поедут змейкой за машинкой. Удерживай стрелку, чтобы ехать. Отпусти, чтобы остановиться.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» При столкновении могут отстать до двух коллег.'],
+    text:()=>['Собери 15 коллег по очереди. Они поедут змейкой за машинкой. Удерживай стрелку, чтобы ехать. Отпусти, чтобы остановиться.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» При столкновении могут отстать до двух коллег.'],
     ctl:isTouch?'Стрелки внизу экрана':'Стрелки или WASD'},
   {id:'ninja',mark:'3',shard:2,title:'Мастер апрувов',make:Ninja,
     text:()=>['Космос завален задачами: регламенты, встречи, согласования и поломки нейронок летят со всех сторон.','Режь их апрувами: каждый удар ставит штамп «Апрув». Не трогай «Деплой в пятницу». Цель: 40 апрувов и финальный «Генеральный Регламент». Три пропущенные задачи — минус 5 апрувов, не старт сначала.'],
