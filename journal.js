@@ -69,7 +69,8 @@ function chart(){
  b.setAttribute('aria-label',year+' '+names[i]+(seen.has(i)?', открыто':''));sky.append(b)
  });
  const row=document.createElement('div');row.className='row';
- row.append(btn('К началу',home),btn(done?'Получить задание →':returning?'Вернуться к игре':'Пропустить журнал →',done?()=>slide(5):route,done));view.append(row,external)
+ row.append(btn('К началу',home),btn(done?'Получить задание →':returning?'Вернуться к игре':'Пропустить журнал →',done?()=>slide(5):route,done));view.append(row,external);
+ if(!done){const hint=document.createElement('p');hint.textContent='Открой все сообщения по очереди — от 2008 до 2026 года.';hint.style.cssText='color:#cdeaff;font-size:clamp(15px,2.1vw,19px);margin:10px auto 0;text-align:center';view.append(hint)}
 }
 function watch(i){
  clean();music.pause();const yr=years[i];

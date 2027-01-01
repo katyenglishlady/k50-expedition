@@ -216,11 +216,11 @@ function levelCover(id){
  return el;
 }
 const carPath=new Path2D('M133 746 L149 711 Q123 698 148 644 L168 634 L193 590 Q220 356 434 317 Q414 145 540 145 Q680 139 650 316 Q717 327 734 386 L791 566 Q875 592 911 640 L928 733 Q949 793 883 797 Q845 864 773 835 Q698 926 602 819 L472 818 Q406 859 350 814 Q283 927 182 801 Q121 797 133 746Z');
-function crewCar(x,y,cell,dir){
+function crewCar(x,y,cell,dir,red){
  if(!IMG[12].naturalWidth)return;
  ctx.save();ctx.translate(x,y);ctx.rotate(dir[1]*.24);
  const scale=cell*1.65/806;ctx.scale(dir[0]<0?-scale:scale,scale);ctx.translate(-530,-511);
- ctx.clip(carPath);ctx.drawImage(IMG[12],0,0);ctx.restore();
+ ctx.clip(carPath);ctx.drawImage(IMG[12],0,0);if(red){ctx.fillStyle="rgba(255,24,44,.58)";ctx.fillRect(0,0,1024,1024)}ctx.restore();
 }
 const crewFaces=new Map(CFG.crew.map(c=>{const im=new Image();im.src=c.photo;return [c,im]}));
 function crewFace(person,x,y,r,color){
@@ -233,11 +233,13 @@ function crewFace(person,x,y,r,color){
 }
 function Snake(api){
   const L={easy:false,title:'Сбор экипажа'};
-  const OBS=['Выгорание','Хантер из конкурента','Ещё одна оргструктура'];
+  const OBS=['Выгорание','Хантер из конкурента','Лимиты закончились.'];
   let gw=20,gh=14,cell=30,ox=0,oy=0,body,dir=[1,0],queue=[],acc=0,item,obs=[],obsT=0,got=0,inv=0,flash=0,t=0,sw=null;
-  const calcCell=()=>Math.max(16,Math.floor(Math.min((W-20)/16,(H-TOP-(isTouch?160:24)-10)/15)));
+  let previous=[],notice='',hold=0;
+  const interval=()=> (L.easy ? .2 : .15)-Math.min(got,15)*.002;
+  const calcCell=()=>Math.max(10,Math.floor(Math.min((W-32)/11,(H-TOP-(isTouch?160:24)-16)/11)));
   function layout(){const bot=isTouch?160:24;cell=calcCell();
-    gw=Math.min(28,Math.floor((W-20)/cell));gh=Math.min(22,Math.floor((H-TOP-bot-10)/cell));ox=Math.floor((W-gw*cell)/2);oy=TOP+5+Math.floor((H-TOP-bot-10-gh*cell)/2);}
+    gw=Math.min(28,Math.floor((W-32)/cell));gh=Math.min(22,Math.floor((H-TOP-bot-10)/cell));ox=Math.floor((W-gw*cell)/2);oy=TOP+5+Math.floor((H-TOP-bot-10-gh*cell)/2);}
   layout();
   body=[{x:Math.floor(gw/3),y:Math.floor(gh/2)}];
   const occupied=(x,y)=>body.some(b=>b.x===x&&b.y===y)||obs.some(o=>y===o.y&&x>=o.x&&x<o.x+3);
@@ -255,39 +257,70 @@ function Snake(api){
   L.pup=(x,y)=>{if(!sw)return;const dx=x-sw.x,dy=y-sw.y;if(Math.max(Math.abs(dx),Math.abs(dy))>24)turn(Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)]);sw=null;};
   L.prog=()=>`Экипаж ${got}/15`;
   L.touch=[{label:'◀',k:'ArrowLeft',aria:'Влево'},{label:'▶',k:'ArrowRight',aria:'Вправо'},{label:'▲',k:'ArrowUp',side:'right',aria:'Вверх'},{label:'▼',k:'ArrowDown',side:'right',aria:'Вниз'}];
-  L.update=dt=>{t+=dt;inv-=dt;flash-=dt;
+  L.update=dt=>{
+    if(hold>0){hold-=dt;return;}
+    t+=dt;inv-=dt;flash-=dt;
     if(!L.easy){obsT-=dt;if(obsT<=0)placeObs();}
-    acc+=dt;const iv=(L.easy?0.2:0.15)-Math.min(got,15)*0.002;
-    while(acc>=iv){acc-=iv;if(queue.length)dir=queue.shift();
+    acc+=dt;const iv=interval();
+    while(acc>=iv){acc-=iv;
+      {const {x:nx,y:ny}=body[0];
+      const block=obsT>.25&&obsT<8.75&&obs.find(o=>ny===o.y&&nx>=o.x&&nx<o.x+3);
+      if((block||body.slice(1).some(b=>b.x===nx&&b.y===ny))&&inv<=0){
+        Snd.sfx('hit');const lost=Math.min(2,got);got-=lost;body.splice(body.length-lost,lost);
+        inv=1.4;hold=1.35;flash=.65;previous=[];acc=0;api.fail();
+        notice=(block?'На пути блок «'+block.label+'»':'Машинка задела свой экипаж')+(lost===2?' · Отстали двое':lost===1?' · Отстал один коллега':'');
+      }
+      if(item&&nx===item.x&&ny===item.y){const c=CFG.crew[got%CFG.crew.length];got++;const tl=body[body.length-1];body.push({x:tl.x,y:tl.y});
+        Snd.sfx('pick');hideToast();item=null;acc=0;previous=[];
+        dialog({img:c.photo,imgClass:'crewPhoto',title:c.n,text:[c.s],ctl:'В экипаже '+got+' из 15',buttons:[{label:got===15?'Завершить сбор':'Едем дальше',primary:true,on:()=>{
+          if(got===15){api.finish();return;}place();inv=Math.max(inv,.6);
+        }}]});return;}
+      if(hold>0)return;}
+      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();
       const h=body[0];const nx=(h.x+dir[0]+gw)%gw,ny=(h.y+dir[1]+gh)%gh;
       for(let i=body.length-1;i>0;i--){body[i].x=body[i-1].x;body[i].y=body[i-1].y;}
       h.x=nx;h.y=ny;
-      const crash=body.slice(1).some(b=>b.x===nx&&b.y===ny)||obs.some(o=>ny===o.y&&nx>=o.x&&nx<o.x+3);
-      if(crash&&inv<=0){Snd.sfx('hit');const lost=Math.min(2,got);got-=lost;body.splice(body.length-lost,lost);inv=1.4;flash=0.3;api.fail();
-        api.jay(lost===1?'Один коллега отстал. Вернёмся за ним!':lost?'Минус двое в экипаже. Подберём обратно!':'Аккуратнее, капитан!');}
-      if(item&&nx===item.x&&ny===item.y){const c=CFG.crew[got%CFG.crew.length];got++;const tl=body[body.length-1];body.push({x:tl.x,y:tl.y});
-        Snd.sfx('pick');hideToast();item=null;acc=0;
-        dialog({img:c.photo,imgClass:'crewPhoto',title:c.n,text:[c.s],ctl:'В экипаже '+got+' из 15',buttons:[{label:got===15?'Завершить сбор':'Едем дальше',primary:true,on:()=>{
-          if(got===15){api.finish();return;}place();inv=Math.max(inv,.6);
-        }}]});return;}}
+    }
   };
-  L.draw=()=>{if(cell!==calcCell()){layout();body.forEach(b=>{b.x%=gw;b.y%=gh;});if(item){item.x%=gw;item.y%=gh;}obs=obs.filter(o=>o.x+3<=gw&&o.y<gh);}
+  L.draw=()=>{if(cell!==calcCell()){previous=[];layout();body.forEach(b=>{b.x%=gw;b.y%=gh;});if(item){item.x%=gw;item.y%=gh;}obs=obs.filter(o=>o.x+3<=gw&&o.y<gh);}
     ctx.fillStyle='#0b0a2a';ctx.fillRect(0,0,W,H);drawStars(0,0.7);
     ctx.save();ctx.strokeStyle='rgba(124,200,255,.18)';ctx.lineWidth=2;ctx.beginPath();
     for(const[a,b]of AQR_LINES){ctx.moveTo(ox+AQR[a][0]*gw*cell,oy+AQR[a][1]*gh*cell);ctx.lineTo(ox+AQR[b][0]*gw*cell,oy+AQR[b][1]*gh*cell);}ctx.stroke();
     ctx.fillStyle='rgba(124,200,255,.5)';AQR.forEach(p=>{ctx.beginPath();ctx.arc(ox+p[0]*gw*cell,oy+p[1]*gh*cell,3,0,7);ctx.fill();});ctx.restore();
     rr(ox-4,oy-4,gw*cell+8,gh*cell+8,12);ctx.strokeStyle='rgba(124,200,255,.35)';ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle='rgba(255,255,255,.035)';for(let x=0;x<gw;x++)for(let y=0;y<gh;y++)if((x+y)%2)ctx.fillRect(ox+x*cell,oy+y*cell,cell,cell);
-    const warn=obsT<1.3&&!L.easy;
-    for(const o of obs){if(warn&&Math.floor(t*8)%2)continue;rr(ox+o.x*cell+2,oy+o.y*cell+2,cell*3-4,cell-4,8);ctx.fillStyle='#ff4d5e';ctx.fill();
-      let fs=Math.min(cell*0.42,14);ctx.font=`600 ${fs}px ${FONT_B}`;while(ctx.measureText(o.label).width>cell*3-10&&fs>7){fs-=1;ctx.font=`600 ${fs}px ${FONT_B}`;}
-      ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.label,ox+(o.x+1.5)*cell,oy+(o.y+0.5)*cell);}
-    if(item){const c=CFG.crew[got%CFG.crew.length];const p=1+Math.sin(t*6)*0.08;const cx=ox+(item.x+0.5)*cell,cy=oy+(item.y+0.5)*cell;
-      ctx.fillStyle='rgba(255,194,61,.25)';ctx.beginPath();ctx.arc(cx,cy,cell*.78*p,0,7);ctx.fill();
-      crewFace(c,cx,cy,cell*.59*p,'#ffcf59');}
-    for(let i=body.length-1;i>=1;i--){const b=body[i];crewFace(CFG.crew[i-1],ox+(b.x+.5)*cell,oy+(b.y+.5)*cell,cell*.445,'#a1dfff');}
-    const h=body[0];if(!(inv>0&&Math.floor(inv*10)%2))crewCar(ox+(h.x+0.5)*cell,oy+(h.y+0.5)*cell,cell,dir);
-    if(flash>0){ctx.fillStyle='rgba(255,77,94,.18)';ctx.fillRect(0,0,W,H);}
+    const fade=Math.max(0,Math.min(1,obsT/.55,(9-obsT)/.55));
+    ctx.save();ctx.globalAlpha=fade*fade*(3-2*fade);
+    for(const o of obs){rr(ox+o.x*cell+2,oy+o.y*cell+2,cell*3-4,cell-4,8);ctx.fillStyle='#ff4d5e';ctx.fill();
+      const lines=o.label==='Хантер из конкурента'?['Хантер из','конкурента']:o.label==='Лимиты закончились.'?['Лимиты','закончились.']:[o.label];
+      const fs=Math.min(19,cell*.35);ctx.font='700 '+fs+'px '+FONT_B;
+      ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+      lines.forEach((line,j)=>ctx.fillText(line,ox+(o.x+1.5)*cell,oy+(o.y+.5)*cell+(j-(lines.length-1)/2)*fs*1.1,cell*3-10));}
+    ctx.restore();
+    if(item){const c=CFG.crew[got%CFG.crew.length];const cx=ox+(item.x+0.5)*cell,cy=oy+(item.y+0.5)*cell;
+      ctx.fillStyle='rgba(255,194,61,.25)';ctx.beginPath();ctx.arc(cx,cy,cell*.78,0,7);ctx.fill();
+      crewFace(c,cx,cy,cell*.59,'#ffcf59');}
+    const f=Math.min(1,acc/interval());
+    function paint(i){
+      const b=body[i],a=previous[i]||b;
+      const dx=b.x-a.x,dy=b.y-a.y,wx=Math.abs(dx)>1?Math.sign(dx)*gw:0,wy=Math.abs(dy)>1?Math.sign(dy)*gh:0;
+      const x=ox+(a.x+.5+(dx-wx)*f)*cell,y=oy+(a.y+.5+(dy-wy)*f)*cell;
+      function at(x,y){
+        if(i)crewFace(CFG.crew[i-1],x,y,cell*.47,'#a1dfff');
+        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,dir,flash>0);ctx.restore()}
+      }
+      at(x,y);if(wx||wy)at(x+wx*cell,y+wy*cell)
+    }
+    ctx.save();ctx.beginPath();ctx.rect(ox-cell*.35,oy-cell*.35,gw*cell+cell*.7,gh*cell+cell*.7);ctx.clip();
+    for(let i=body.length-1;i>=0;i--)paint(i);
+    ctx.restore();
+    if(flash>0){
+      const w=Math.min(W-20,540),y=TOP+4;
+      ctx.save();ctx.globalAlpha=Math.min(1,flash*4);rr((W-w)/2,y,w,68,15);ctx.fillStyle='#a61736';ctx.fill();
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
+      ctx.font='900 23px '+FONT_D;ctx.fillText('УПС',W/2,y+20);
+      ctx.font='600 16px '+FONT_B;ctx.fillText(notice,W/2,y+47,w-20);ctx.restore()
+    }
   };
   return L;
 }
@@ -527,7 +560,7 @@ const LEVELS=[
     text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Пролети через 15 проёмов между блоками и собирай банки IPA. Золотая банка замедляет время на 3 секунды. Врезался — откат на 3 блока, не на старт.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
-    text:()=>['Кирилл за рулём! Подбирай коллег, и они поедут за тобой.','Объезжай «Выгорание», «Хантера из конкурента» и «Ещё одну оргструктуру». Цель: экипаж из 15 человек.'],
+    text:()=>['Кирилл за рулём! Подбирай коллег, и они поедут за тобой.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» Цель: экипаж из 15 человек.'],
     ctl:isTouch?'Свайпы или кнопки внизу':'Стрелки или WASD'},
   {id:'ninja',mark:'3',shard:2,title:'Мастер апрувов',make:Ninja,
     text:()=>['Космос завален задачами: регламенты, встречи, согласования и поломки нейронок летят со всех сторон.','Режь их апрувами: каждый удар ставит штамп «Апрув». Не трогай «Деплой в пятницу». Цель: 40 апрувов и финальный «Генеральный Регламент». Три пропущенные задачи — минус 5 апрувов, не старт сначала.'],
