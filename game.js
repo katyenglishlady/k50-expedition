@@ -93,8 +93,10 @@ $('#mute').onclick=toggleMute;$('#muteHud').onclick=toggleMute;updMute();
 
 /* ---------- ввод ---------- */
 const keys={};
+addEventListener('blur',()=>cur?.stopDrive?.());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cur?.stopDrive?.()});
 const GAME_KEYS=['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
-addEventListener('keydown',e=>{if(cur&&$('#dlg').hidden){if(GAME_KEYS.includes(e.code))e.preventDefault();if(!keys[e.code]&&cur.key)cur.key(e.code,true);keys[e.code]=true;}});
+addEventListener('keydown',e=>{if(cur&&$('#dlg').hidden){if(cur.stopDrive&&e.repeat){if(GAME_KEYS.includes(e.code))e.preventDefault();return}if(GAME_KEYS.includes(e.code))e.preventDefault();if(!keys[e.code]&&cur.key)cur.key(e.code,true);keys[e.code]=true;}});
 addEventListener('keyup',e=>{keys[e.code]=false;cur&&cur.key&&cur.key(e.code,false);});
 cv.addEventListener('pointerdown',e=>{e.preventDefault();Snd.init();if(cur&&cur.pdown)cur.pdown(e.offsetX,e.offsetY,e);});
 cv.addEventListener('pointermove',e=>{if(cur&&cur.pmove)cur.pmove(e.offsetX,e.offsetY,e);});
@@ -176,7 +178,7 @@ function Flappy(api){
 }
 
 /* ============================================================
-   УРОВЕНЬ 2. СБОР ЭКИПАЖА (Змейка)
+   УРОВЕНЬ 2. СБОР ЭКИПАЖА (свободное управление)
    ============================================================ */
 const covers={
  flappy:[13,8,180,337,373],
@@ -245,71 +247,73 @@ function crewFace(person,x,y,r,color){
 function Snake(api){
   const L={easy:false,title:'Сбор экипажа'};
   const OBS=['Выгорание','Хантер из конкурента','Лимиты закончились.'];
-  let gw=20,gh=14,cell=30,ox=0,oy=0,body,dir=[1,0],queue=[],acc=0,item,obs=[],obsT=0,got=0,inv=0,flash=0,t=0,sw=null;
-  let previous=[],notice='',hold=0;
-  const interval=()=> (L.easy ? .22 : .19)-Math.min(got,15)*.0015;
-  const passengers=new Map();
-  function passenger(person,x,y){
-    const size=Math.round(cell*.94*dpr),im=crewFaces.get(person);
-    if(!im.naturalWidth)return crewFace(person,x,y,cell*.47,'#a1dfff');
-    let tile=passengers.get(person);
-    if(!tile||tile.width!==size+6){
-      tile=document.createElement('canvas');tile.width=tile.height=size+6;
-      const g=tile.getContext('2d'),mid=tile.width/2;
-      g.imageSmoothingQuality='high';g.beginPath();g.arc(mid,mid,size/2,0,Math.PI*2);
-      g.save();g.clip();g.drawImage(im,3,3,size,size);g.restore();
-      g.lineWidth=Math.max(1.5*dpr,size*.0475);g.strokeStyle='#a1dfff';g.stroke();
-      passengers.set(person,tile);
-    }
-    ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(tile,Math.round(x*dpr-tile.width/2),Math.round(y*dpr-tile.height/2));ctx.restore();
-  }
-  const calcCell=()=>Math.max(10,Math.floor(Math.min((W-32)/11,(H-TOP-(isTouch?160:24)-16)/11)));
-  function layout(){const bot=isTouch?160:24;cell=calcCell();
-    gw=Math.min(28,Math.floor((W-32)/cell));gh=Math.min(22,Math.floor((H-TOP-bot-10)/cell));ox=Math.floor((W-gw*cell)/2);oy=TOP+5+Math.floor((H-TOP-bot-10-gh*cell)/2);}
-  layout();
-  body=[{x:Math.floor(gw/3),y:Math.floor(gh/2)}];
-  const occupied=(x,y)=>body.some(b=>b.x===x&&b.y===y)||obs.some(o=>y===o.y&&x>=o.x&&x<o.x+3);
-  function place(){let x,y,n=0;do{x=Math.floor(Math.random()*gw);y=Math.floor(Math.random()*gh);n++;}while((occupied(x,y))&&n<500);item={x,y};}
-  function placeObs(){obs=[];if(L.easy)return;const h=body[0];
-    for(let i=0;i<3;i++){let x,y,n=0;do{x=Math.floor(Math.random()*(gw-3));y=Math.floor(Math.random()*gh);n++;}
-      while(n<300&&(Math.abs(x+1-h.x)+Math.abs(y-h.y)<6||body.some(b=>b.y===y&&b.x>=x&&b.x<x+3)||obs.some(o=>Math.abs(o.y-y)<2&&Math.abs(o.x-x)<5)||(item&&item.y===y&&item.x>=x&&item.x<x+3)));
-      obs.push({x,y,label:OBS[i]});}obsT=9;}
-  item={x:body[0].x+6,y:body[0].y};placeObs();
-  L.setEasy=()=>{obs=[];};
-  function turn(d){const last=queue.length?queue[queue.length-1]:dir;if(d[0]===-last[0]&&d[1]===-last[1])return;if(d[0]===last[0]&&d[1]===last[1])return;if(queue.length<3)queue.push(d);}
-  const DIRS={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
-  L.key=(k,d)=>{if(d&&DIRS[k])turn(DIRS[k]);};
-  L.pdown=(x,y)=>{sw={x,y};};
-  L.pup=(x,y)=>{if(!sw)return;const dx=x-sw.x,dy=y-sw.y;if(Math.max(Math.abs(dx),Math.abs(dy))>24)turn(Math.abs(dx)>Math.abs(dy)?[Math.sign(dx),0]:[0,Math.sign(dy)]);sw=null;};
-  L.prog=()=>`Экипаж ${got}/15`;
+
+  const picked=[],spots=[],N=CFG.crew.length;
+  let gw,gh,cell,ox,oy,x,y,obs=[],obsT=9,hold=0,flash=0,notice='',viewport='';
+  const directions=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS'];
+  function stop(){for(const k of directions)keys[k]=false}
+  L.stopDrive=stop;
+  L.prog=()=> 'Экипаж '+picked.length+'/'+N;
   L.touch=[{label:'◀',k:'ArrowLeft',aria:'Влево'},{label:'▶',k:'ArrowRight',aria:'Вправо'},{label:'▲',k:'ArrowUp',side:'right',aria:'Вверх'},{label:'▼',k:'ArrowDown',side:'right',aria:'Вниз'}];
-  L.update=dt=>{
-    if(hold>0){hold-=dt;return;}
-    t+=dt;inv-=dt;flash-=dt;
-    if(!L.easy){obsT-=dt;if(obsT<=0)placeObs();}
-    acc+=dt;const iv=interval();
-    while(acc>=iv){acc-=iv;
-      {const {x:nx,y:ny}=body[0];
-      const block=obsT>.25&&obsT<8.75&&obs.find(o=>ny===o.y&&nx>=o.x&&nx<o.x+3);
-      if((block||body.slice(1).some(b=>b.x===nx&&b.y===ny))&&inv<=0){
-        Snd.sfx('hit');const lost=Math.min(2,got);got-=lost;body.splice(body.length-lost,lost);
-        inv=1.4;hold=1.35;flash=.65;previous=[];acc=0;api.fail();
-        notice=(block?'На пути блок «'+block.label+'»':'Машинка задела свой экипаж')+(lost===2?' · Отстали двое':lost===1?' · Отстал один коллега':'');
-      }
-      if(item&&nx===item.x&&ny===item.y){const c=CFG.crew[got%CFG.crew.length];got++;const tl=body[body.length-1];body.push({x:tl.x,y:tl.y});
-        Snd.sfx('pick');hideToast();item=null;acc=0;previous=[];
-        dialog({img:c.photo,imgClass:'crewPhoto',title:c.n,text:[c.s],ctl:'В экипаже '+got+' из 15',buttons:[{label:got===15?'Завершить сбор':'Едем дальше',primary:true,on:()=>{
-          if(got===15){api.finish();return;}place();inv=Math.max(inv,.6);
-        }}]});return;}
-      if(hold>0)return;}
-      previous=body.map(b=>({...b}));if(queue.length)dir=queue.shift();
-      const h=body[0];const nx=(h.x+dir[0]+gw)%gw,ny=(h.y+dir[1]+gh)%gh;
-      for(let i=body.length-1;i>0;i--){body[i].x=body[i-1].x;body[i].y=body[i-1].y;}
-      h.x=nx;h.y=ny;
+  L.setEasy=()=>{obs=[]};
+  function placeObs(){
+    obs=[];obsT=9;if(L.easy)return;
+    const free=[];
+    const rows=[...new Set(spots.map(p=>p.y))];
+    for(const j of rows.slice(1).map((v,k)=>(v+rows[k])/2))for(let i=0;i<=gw-3;i++){
+      if(Math.hypot(i+1-x,j-y)<2.35||spots.some(p=>p.y===j&&p.x>=i&&p.x<i+3))continue;
+      free.push({x:i,y:j});
     }
+    for(const label of OBS){
+      const pool=free.filter(p=>!obs.some(o=>Math.abs(p.y-o.y)<2&&Math.abs(p.x-o.x)<5));
+      if(pool.length)obs.push({...pool[Math.floor(Math.random()*pool.length)],label});
+    }
+  }
+  function layout(){
+    viewport=W+'x'+H;
+    const avail=Math.max(80,H-TOP-(isTouch?106:10)-48);
+    const portrait=W-32<avail;
+    cell=Math.max(8,Math.floor(Math.min((W-32)/(portrait?7:10),avail/(portrait?13:8))));
+    gw=Math.max(7,Math.floor((W-32)/cell));
+    gh=Math.max(8,Math.floor(avail/cell));
+    ox=Math.floor((W-gw*cell)/2);oy=TOP+10+Math.floor((avail-gh*cell)/2);
+    x=portrait?(gw-1)*.25:(gw-1)/2;y=portrait?(gh-1)*.38:(gh-1)*.30;
+    spots.length=0;
+    for(let i=0;i<N;i++){
+      const cols=portrait?3:5,col=i%cols,row=Math.floor(i/cols);
+      const px=Math.round((gw-1)*col/(cols-1)),py=Math.round((gh-1)*row/(15/cols-1));
+      spots.push({x:px,y:py});
+    }
+    placeObs();
+  }
+  layout();obsT=8;
+  L.update=dt=>{
+    if(viewport!==W+'x'+H)layout();
+    if(hold>0){hold-=dt;return}
+    flash-=dt;
+    const dx=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA));
+    const dy=Number(!!(keys.ArrowDown||keys.KeyS))-Number(!!(keys.ArrowUp||keys.KeyW));
+    const len=Math.hypot(dx,dy);if(!len||!dt)return;
+    if(!L.easy&&(obsT-=dt)<=0)placeObs();
+    const step=dt*(L.easy?2.9:3.6)/len;
+    const nx=clamp(x+dx*step,0,gw-1),ny=clamp(y+dy*step,0,gh-1);
+    const block=obsT>.25&&obsT<8.75&&obs.find(o=>Math.abs(ny-o.y)<.82&&Math.abs(nx-o.x-1)<1.86);
+    if(block){
+      const lost=Math.min(2,picked.length);picked.splice(picked.length-lost,lost);
+      stop();hold=1.35;flash=.55;Snd.sfx('hit');api.fail();
+      notice='На пути блок «'+block.label+'»'+(lost===2?' · Отстали двое':lost?' · Отстал один коллега':'');
+      placeObs();return;
+    }
+    x=nx;y=ny;
+    const i=spots.findIndex((p,k)=>!picked.includes(k)&&Math.hypot(x-p.x,y-p.y)<.88);
+    if(i<0)return;
+    stop();picked.push(i);Snd.sfx('pick');hideToast();
+    const c=CFG.crew[i],done=picked.length===N;
+    dialog({img:c.photo,imgClass:'crewPhoto',title:c.n,text:[c.s],ctl:L.prog(),
+      buttons:[{label:done?'Завершить сбор':'Едем дальше',primary:true,on:()=>{stop();if(done)api.finish()}}]});
   };
-  L.draw=()=>{if(cell!==calcCell()){previous=[];layout();body.forEach(b=>{b.x%=gw;b.y%=gh;});if(item){item.x%=gw;item.y%=gh;}obs=obs.filter(o=>o.x+3<=gw&&o.y<gh);}
+  L.draw=()=>{
+    if(viewport!==W+'x'+H)layout();
     ctx.fillStyle='#0b0a2a';ctx.fillRect(0,0,W,H);drawStars(0,0.7);
     ctx.save();ctx.strokeStyle='rgba(124,200,255,.18)';ctx.lineWidth=2;ctx.beginPath();
     for(const[a,b]of AQR_LINES){ctx.moveTo(ox+AQR[a][0]*gw*cell,oy+AQR[a][1]*gh*cell);ctx.lineTo(ox+AQR[b][0]*gw*cell,oy+AQR[b][1]*gh*cell);}ctx.stroke();
@@ -320,27 +324,23 @@ function Snake(api){
     ctx.save();ctx.globalAlpha=fade*fade*(3-2*fade);
     for(const o of obs){rr(ox+o.x*cell+2,oy+o.y*cell+2,cell*3-4,cell-4,8);ctx.fillStyle='#ff4d5e';ctx.fill();
       const lines=o.label==='Хантер из конкурента'?['Хантер из','конкурента']:o.label==='Лимиты закончились.'?['Лимиты','закончились.']:[o.label];
-      const fs=Math.min(19,cell*.35);ctx.font='700 '+fs+'px '+FONT_B;
+      const fs=Math.min(24,cell*.35);ctx.font='700 '+fs+'px '+FONT_B;
       ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
       lines.forEach((line,j)=>ctx.fillText(line,ox+(o.x+1.5)*cell,oy+(o.y+.5)*cell+(j-(lines.length-1)/2)*fs*1.1,cell*3-10));}
     ctx.restore();
-    if(item){const c=CFG.crew[got%CFG.crew.length];const cx=ox+(item.x+0.5)*cell,cy=oy+(item.y+0.5)*cell;
-      ctx.fillStyle='rgba(255,194,61,.25)';ctx.beginPath();ctx.arc(cx,cy,cell*.78,0,7);ctx.fill();
-      crewFace(c,cx,cy,cell*.59,'#ffcf59');}
-    const f=Math.min(1,acc/interval());
-    function paint(i){
-      const b=body[i],a=previous[i]||b;
-      const dx=b.x-a.x,dy=b.y-a.y,wx=Math.abs(dx)>1?Math.sign(dx)*gw:0,wy=Math.abs(dy)>1?Math.sign(dy)*gh:0;
-      const x=ox+(a.x+.5+(dx-wx)*f)*cell,y=oy+(a.y+.5+(dy-wy)*f)*cell;
-      function at(x,y){
-        if(i)passenger(CFG.crew[i-1],x,y);
-        else {ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}crewCar(x,y,cell,flash>0);ctx.restore()}
-      }
-      at(x,y);if(wx||wy)at(x+wx*cell,y+wy*cell)
+
+    spots.forEach((p,i)=>{
+      if(picked.includes(i))return;
+      crewFace(CFG.crew[i],ox+(p.x+.5)*cell,oy+(p.y+.5)*cell,cell*.62,'#ffcf59');
+    });
+    const spacing=Math.min(37,(W-24)/N),r=spacing*.42;
+    for(let i=0;i<N;i++){
+      const px=W/2+(i-(N-1)/2)*spacing,py=oy+gh*cell+29;
+      if(i<picked.length)crewFace(CFG.crew[picked[i]],px,py,r,'#a1dfff');
+      else{ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.strokeStyle='#7cc8ff55';ctx.lineWidth=1.5;ctx.stroke()}
     }
-    ctx.save();ctx.beginPath();ctx.rect(ox-cell*.35,oy-cell*.35,gw*cell+cell*.7,gh*cell+cell*.7);ctx.clip();
-    for(let i=body.length-1;i>=0;i--)paint(i);
-    ctx.restore();
+    ctx.save();if(flash>0){ctx.shadowColor='#ff132e';ctx.shadowBlur=cell*.52}
+    crewCar(ox+(x+.5)*cell,oy+(y+.5)*cell,cell,flash>0);ctx.restore();
     if(flash>0){
       const w=Math.min(W-20,540),y=TOP+4;
       ctx.save();ctx.globalAlpha=Math.min(1,flash*4);rr((W-w)/2,y,w,68,15);ctx.fillStyle='#a61736';ctx.fill();
@@ -587,8 +587,8 @@ const LEVELS=[
     text:()=>[`${CFG.era}. Ракета только оторвалась от земли, а навстречу уже идут дедлайны.`,'Собери 15 банок IPA. Золотая тоже идёт в зачёт и замедляет время на 3 секунды. При столкновении банки сохраняются.'],
     ctl:isTouch?'Тап по экрану — подняться':'Пробел, стрелка вверх или клик — подняться'},
   {id:'snake',mark:'2',shard:1,title:'Сбор экипажа',make:Snake,
-    text:()=>['Кирилл за рулём! Подбирай коллег, и они поедут за тобой.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» Цель: экипаж из 15 человек.'],
-    ctl:isTouch?'Свайпы или кнопки внизу':'Стрелки или WASD'},
+    text:()=>['Собери 15 коллег в любом порядке. Удерживай стрелку, чтобы ехать. Отпусти, чтобы остановиться.','Объезжай «Выгорание», «Хантера из конкурента» и «Лимиты закончились.» При столкновении могут отстать до двух коллег.'],
+    ctl:isTouch?'Стрелки внизу экрана':'Стрелки или WASD'},
   {id:'ninja',mark:'3',shard:2,title:'Мастер апрувов',make:Ninja,
     text:()=>['Космос завален задачами: регламенты, встречи, согласования и поломки нейронок летят со всех сторон.','Режь их апрувами: каждый удар ставит штамп «Апрув». Не трогай «Деплой в пятницу». Цель: 40 апрувов и финальный «Генеральный Регламент». Три пропущенные задачи — минус 5 апрувов, не старт сначала.'],
     ctl:isTouch?'Проводи пальцем по задачам':'Зажми кнопку мыши и проводи по задачам'},
